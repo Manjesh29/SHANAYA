@@ -5,17 +5,20 @@ import android.graphics.Color
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
+import android.util.Log
 import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import java.util.Locale
+import kotlin.system.exitProcess
 
 class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
-    private lateinit var tts: TextToSpeech
+    private var tts: TextToSpeech? = null
     private lateinit var status: TextView
     private var ttsReady = false
 
@@ -34,9 +37,45 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        tts = TextToSpeech(this, this)
+        val prefs = getSharedPreferences("crash", MODE_PRIVATE)
+        Thread.setDefaultUncaughtExceptionHandler { _, e ->
+            prefs.edit().putString("trace", Log.getStackTraceString(e)).commit()
+            exitProcess(1)
+        }
 
+        super.onCreate(savedInstanceState)
+
+        val lastCrash = prefs.getString("trace", null)
+        if (lastCrash != null) {
+            prefs.edit().remove("trace").commit()
+            showCrash(lastCrash)
+            return
+        }
+
+        try {
+            buildUi()
+            tts = TextToSpeech(this, this)
+        } catch (e: Throwable) {
+            showCrash(Log.getStackTraceString(e))
+        }
+    }
+
+    private fun showCrash(trace: String) {
+        val tv = TextView(this).apply {
+            text = "CRASH LOG (screenshot bhejo):\n\n" + trace.take(3000)
+            textSize = 11f
+            setTextColor(Color.WHITE)
+            setTextIsSelectable(true)
+            setPadding(24, 48, 24, 24)
+        }
+        val sv = ScrollView(this).apply {
+            setBackgroundColor(Color.BLACK)
+            addView(tv)
+        }
+        setContentView(sv)
+    }
+
+    private fun buildUi() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -96,19 +135,19 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun speak(message: String) {
-        if (ttsReady) tts.speak(message, TextToSpeech.QUEUE_FLUSH, null, "shanaya")
+        if (ttsReady) tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "shanaya")
     }
 
     override fun onInit(code: Int) {
         if (code == TextToSpeech.SUCCESS) {
-            tts.language = Locale("hi", "IN")
+            tts?.language = Locale("hi", "IN")
             ttsReady = true
             speak("नमस्ते Manjesh")
         }
     }
 
     override fun onDestroy() {
-        tts.shutdown()
+        tts?.shutdown()
         super.onDestroy()
     }
 }
